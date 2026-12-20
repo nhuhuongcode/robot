@@ -5,6 +5,7 @@
 
 import { Robot, RobotError } from "./robot.js";
 import { Oled, DEFAULT_FACES, DEFAULT_MOOD_LABELS } from "./oled.js";
+import { createDesigner } from "./designer.js";
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -244,6 +245,7 @@ async function afterPaired() {
   renderMoods();
   renderOta();
   show("ready");
+  designer.render();
   updateSaveBar();
   selectTab(activeTab);
   refreshWifi().catch(() => {});
@@ -295,10 +297,12 @@ async function reloadValues() {
   applyFacesToHero();
   renderParams();
   renderMoods();
+  designer.refresh();
 }
 $("#btnSave").addEventListener("click", async () => {
   try {
     await flushParams();
+    await designer.flushPending();
     noteDirty(await robot.call("save"));
     toast("Đã lưu vào robot.");
   } catch (e) { toast(viError(e), true); }
@@ -307,6 +311,7 @@ $("#btnRevert").addEventListener("click", async () => {
   try {
     clearTimeout(flushTimer);
     pendingParams = {};
+    designer.cancelPending();
     await robot.call("revert");
     await reloadValues();
     toast("Đã quay về thông số đã lưu.");
@@ -317,6 +322,7 @@ $("#btnDefaults").addEventListener("click", async () => {
   try {
     clearTimeout(flushTimer);
     pendingParams = {};
+    designer.cancelPending();
     await robot.call("defaults");
     await reloadValues();
     toast("Đã về mặc định. Bấm Lưu vào robot để giữ.");
@@ -460,8 +466,6 @@ function renderMoods() {
     <div class="slot"><label class="name" for="slot_${s.id}">${esc(s.label)}</label>
       <select id="slot_${s.id}" data-slot="${s.id}">${moodOptions(values.map[s.id])}</select>
       <button class="btn ghost small" type="button" data-preview-slot="${s.id}" title="Xem thử trên robot" aria-label="Xem thử ${esc(s.label)} trên robot">👁</button></div>`).join("");
-  $("#previewChips").innerHTML = schema.moods
-    .map(m => `<button class="chip" type="button" data-preview="${m.id}">${esc(m.label)}</button>`).join("");
 }
 async function previewOnRobot(mood) {
   autoCycle = false;
@@ -484,9 +488,16 @@ $("#slotList").addEventListener("click", e => {
   const b = e.target.closest("[data-preview-slot]");
   if (b) previewOnRobot(values.map[b.dataset.previewSlot]);
 });
-$("#previewChips").addEventListener("click", e => {
-  const b = e.target.closest("[data-preview]");
-  if (b) previewOnRobot(b.dataset.preview);
+
+const designer = createDesigner({
+  robot, heroOled: oled, heroMood: id => { autoCycle = false; setHeroMood(id); }, toast, viError, noteDirty, reloadValues,
+  getSchema: () => schema,
+  getValues: () => values,
+  setGap(px) {
+    setParamLocal("eye_gap", px);
+    scheduleFlush(300);
+    return values.params.eye_gap;
+  },
 });
 
 /* -------------------------------------------------------------- wifi ---- */

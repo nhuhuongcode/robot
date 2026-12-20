@@ -8,7 +8,8 @@ Repo này chỉ chứa phần công khai của dự án Robot RuView. Mã nguồ
 |---|---|
 | `index.html`, `css/`, `js/` | Trang giới thiệu và trang cấu hình robot qua Web Bluetooth |
 | `js/robot.js` | Kết nối Bluetooth, ghép nối bằng mã 6 số, gửi lệnh JSON |
-| `js/oled.js` | Mô phỏng màn OLED 128×64 của robot |
+| `js/oled.js` | Mô phỏng màn OLED 128×64 của robot, vẽ cùng cách với `src/eyes.cpp` |
+| `js/designer.js`, `js/faces.js` | Thiết kế mắt, bộ biểu cảm có sẵn, xuất/nhập file bộ biểu cảm |
 | `js/app.js` | Giao diện: WiFi, thông số, biểu cảm, trạng thái, cập nhật firmware |
 | `firmware/manifest.json` | Danh sách bản firmware theo từng board: phiên bản, đường dẫn, SHA-256, kích thước |
 | `firmware/<board>/<version>/firmware.bin` | File firmware để robot tự cập nhật qua WiFi (OTA) |
@@ -42,6 +43,18 @@ Trang không có danh sách thông số riêng. Sau khi ghép nối, trang đọ
 
 Robot báo board của mình qua lệnh `hello` (`"board": "esp32"`). Trang chọn đúng mục trong `boards`, gửi `ota.start` với URL đầy đủ của `file` và `sha256`. Robot chỉ chạy bản mới khi SHA-256 khớp.
 
+## File bộ biểu cảm
+
+Nút "Xuất file" trong thẻ Biểu cảm tạo một file JSON để mang bộ mắt sang robot khác:
+
+```json
+{"kind": "robot-ruview-faces", "version": 1, "name": "Robot-8899AA", "gap": 52,
+ "faces": {"normal": {"left": {"w": 36, "h": 36, "r": 8, "dy": 0}, "right": {...},
+                      "lid": "none", "overlay": "none", "gaze": "lively", "blink": "normal"}, ...}}
+```
+
+Khi nhập, giá trị ngoài giới hạn được kẹp lại (rộng 4–64, cao 2–60, bo góc 0–30, lệch dọc −20…20) và trang báo số giá trị đã sửa.
+
 ## Yêu cầu trình duyệt
 
 Kết nối robot dùng Web Bluetooth: Chrome hoặc Edge trên máy tính (Windows, macOS) và Chrome trên Android. Safari trên iPhone/iPad chưa hỗ trợ.
@@ -50,4 +63,4 @@ Kết nối robot dùng Web Bluetooth: Chrome hoặc Edge trên máy tính (Wind
 
 - Mã 6 số chỉ hiện trên màn robot, không đi qua sóng. Trang và robot trao đổi khoá ECDH P-256, rồi chứng minh với nhau là cùng biết mã (HKDF-SHA256 + HMAC). Trang kiểm tra lại câu trả lời của robot trước khi tin.
 - Mật khẩu WiFi được mã hoá AES-256-GCM bằng khoá của phiên trước khi gửi.
-- Trang không gửi cấu hình hay mật khẩu đi đâu ngoài robot, và không lưu mật khẩu. Thứ duy nhất lưu trong trình duyệt là lựa chọn bật/tắt chế độ Nâng cao.
+- Trang không gửi cấu hình hay mật khẩu đi đâu ngoài robot, và không lưu mật khẩu. Trình duyệt chỉ lưu (localStorage) lựa chọn bật/tắt chế độ Nâng cao và các bộ biểu cảm bạn bấm "Lưu bộ hiện tại".

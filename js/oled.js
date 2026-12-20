@@ -51,6 +51,7 @@ export class Oled {
     this.nextBlink = 0;
     this.dbl = false;
     this.onFrame = null;   // hook, e.g. an auto mood cycle
+    this.animate = true;   // false: no blink or gaze, to study a shape
     screens.add(this);
     wake();
     if (reduce) this.frame(performance.now(), true);
@@ -75,36 +76,35 @@ export class Oled {
   redraw() { if (reduce) this.frame(performance.now(), true); }
   destroy() { screens.delete(this); }
 
-  rrect(x, y, w, h, r) {
-    const c = this.ctx;
-    r = Math.max(0, Math.min(r, w / 2 - 1, h / 2 - 1));
-    c.beginPath();
-    c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h);
-    c.fill();
-  }
-
+  // Integer maths as in Eyes::drawEye (src/eyes.cpp), so the shapes match.
   drawEye(cx, cy, s, open, left, f) {
-    const c = this.ctx;
+    const c = this.ctx, idiv = (a, b) => Math.trunc(a / b);
     const w = Math.round(s[0]), h = Math.max(2, Math.round(s[1] * open));
-    const x = cx - Math.floor(w / 2), y = cy - Math.floor(h / 2);
+    const x = cx - idiv(w, 2), y = cy - idiv(h, 2);
+    const r = Math.min(Math.round(s[2]), idiv(Math.min(w, h), 2) - 1);
     c.fillStyle = "#fff";
-    this.rrect(x, y, w, h, Math.round(s[2]));
+    c.beginPath();
+    if (r >= 1 && c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h);
+    c.fill();
     if (h < 8) return;
     c.fillStyle = "#000";
     if (f.lid === "happy") {
       c.beginPath();
-      c.ellipse(cx, y + h + h * .15, w * .75, h * .55, 0, 0, Math.PI * 2);
+      c.ellipse(cx, y + h + idiv(h * 15, 100), idiv(w * 3, 4), idiv(h * 55, 100), 0, 0, Math.PI * 2);
       c.fill();
     } else if (f.lid === "sad") {
-      const ox = left ? x - 1 : x + w, ix = left ? x + w * .6 : x + w - w * .6;
+      const ox = left ? x - 1 : x + w, ix = left ? x + idiv(w * 6, 10) : x + w - idiv(w * 6, 10);
       c.beginPath();
       c.moveTo(ox, y - 1); c.lineTo(ix, y - 1); c.lineTo(ox, y + h / 2);
       c.fill();
     }
   }
 
+  setAnimate(on) { this.animate = on; this.look = { x: 0, y: 0, tx: 0, ty: 0, next: 0 }; this.redraw(); }
+
   frame(now, still = false) {
     if (this.onFrame) this.onFrame(now);
+    still = still || !this.animate;
     const f = this.faces[this.mood];
     if (!f) return;
     const target = [f.left, f.right];
@@ -137,9 +137,9 @@ export class Oled {
     const c = this.ctx;
     c.fillStyle = "#000";
     c.fillRect(0, 0, W, H);
-    const lx = W / 2 - this.gap / 2 + Math.trunc(L.x), rx = W / 2 + this.gap / 2 + Math.trunc(L.x);
-    this.drawEye(Math.round(lx), H / 2 + Math.trunc(L.y + this.cur[0][3]), this.cur[0], open, true, f);
-    this.drawEye(Math.round(rx), H / 2 + Math.trunc(L.y + this.cur[1][3]), this.cur[1], open, false, f);
+    const half = Math.trunc(this.gap / 2), lx = W / 2 - half + Math.trunc(L.x), rx = W / 2 + half + Math.trunc(L.x);
+    this.drawEye(lx, H / 2 + Math.trunc(L.y + this.cur[0][3]), this.cur[0], open, true, f);
+    this.drawEye(rx, H / 2 + Math.trunc(L.y + this.cur[1][3]), this.cur[1], open, false, f);
     if (f.overlay === "question") {
       c.fillStyle = "#fff";
       c.font = "bold 18px Georgia, serif";

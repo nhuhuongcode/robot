@@ -175,6 +175,30 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .slot .name { font-size: .93rem }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px }
 
+/* ---------- eye designer ---------- */
+.designer .chips { margin: 0 0 16px }
+.dot-changed { color: var(--amber) }
+.dz { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; align-items: start }
+.dz-view { display: grid; gap: 12px; justify-items: start }
+.dz-view .screen { width: 100% }
+.screen.big { padding: 18px; border-radius: 14px }
+.dz-title { margin: 0; font-weight: 600 }
+.dz-ctl { display: grid; gap: 14px }
+.dz-eye { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 14px 6px; margin: 0 }
+.dz-eye legend { font-size: .82rem; color: var(--muted); padding: 0 6px }
+.dz-field { display: grid; grid-template-columns: 80px minmax(0, 1fr) 66px; gap: 10px; align-items: center; padding: 5px 0; font-size: .88rem }
+.dz-field label, .dz-field > span { color: var(--muted) }
+.dz-field input[type=range] { accent-color: var(--a2); width: 100% }
+.dz-field input[type=number] { padding: 6px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: .82rem }
+.dz-field.sel { grid-template-columns: 80px minmax(0, 1fr) }
+.dz-style { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 18px }
+h4 { margin: 20px 0 10px; font-size: .95rem; color: var(--muted); font-weight: 600 }
+.presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 8px 0 14px }
+.preset { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg-soft) }
+.preset .screen.mini { padding: 6px; border-radius: 8px }
+.preset-body b { display: block; font-size: .95rem }
+.preset-body span { color: var(--dim); font-size: .8rem }
+
 /* ---------- status ---------- */
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 14px }
@@ -215,5 +239,7 @@ footer a { color: var(--muted) }
   .slot { grid-template-columns: 1fr auto }
   .slot .name { grid-column: 1 / -1 }
   .tabs button { padding: 10px 9px; font-size: .9rem }
+  .dz { grid-template-columns: 1fr }
+  .dz-field { grid-template-columns: 64px minmax(0, 1fr) 58px }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important } }

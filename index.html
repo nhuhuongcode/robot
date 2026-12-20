@@ -142,14 +142,47 @@
         </div>
 
         <div class="panel" role="tabpanel" data-panel="moods" hidden>
+          <div class="card designer">
+            <h3>Thiết kế mắt</h3>
+            <p class="muted">Chọn một biểu cảm rồi chỉnh. Robot hiện ngay hình đang chỉnh; bấm <b>Lưu vào robot</b> để giữ.</p>
+            <div class="chips" id="dzMoods" role="group" aria-label="Biểu cảm đang chỉnh"></div>
+            <div class="dz">
+              <div class="dz-view">
+                <div class="screen big"><canvas class="oled" id="dzOled"></canvas></div>
+                <p class="dz-title" id="dzTitle"></p>
+                <label class="switch"><input type="checkbox" id="dzAnimate" checked><span class="track"></span><span>Chớp và đảo mắt</span></label>
+                <div class="row">
+                  <button class="btn ghost small" type="button" id="dzPreview">👁 Xem trên robot</button>
+                  <button class="btn ghost small" type="button" id="dzReset">Đặt lại biểu cảm này</button>
+                </div>
+              </div>
+              <div class="dz-ctl">
+                <label class="switch"><input type="checkbox" id="dzLink" checked><span class="track"></span><span>Hai mắt giống nhau</span></label>
+                <div id="dzEyes"></div>
+                <div class="dz-style" id="dzStyle"></div>
+                <div id="dzGap"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" id="facesets">
+            <h3>Bộ biểu cảm</h3>
+            <p class="muted">Một bộ gồm hình mắt của cả 6 biểu cảm và khoảng cách giữa hai mắt. Dùng thử thoải mái: chưa bấm Lưu thì bấm Hoàn tác là quay lại.</p>
+            <div class="presets" id="presetList"></div>
+            <h4>Bộ của tôi</h4>
+            <div class="presets" id="myPresets"></div>
+            <div class="row">
+              <button class="btn ghost small" type="button" id="btnSaveSet">Lưu bộ hiện tại</button>
+              <button class="btn ghost small" type="button" id="btnExport">Xuất file</button>
+              <button class="btn ghost small" type="button" id="btnImport">Nhập file</button>
+              <input type="file" id="importFile" accept=".json,application/json" hidden>
+            </div>
+          </div>
+
           <div class="card">
             <h3>Biểu cảm theo tình huống</h3>
             <p class="muted">Chọn robot hiện biểu cảm nào trong từng tình huống. Bấm 👁 để xem thử trên robot 4 giây.</p>
             <div class="slots" id="slotList"></div>
-          </div>
-          <div class="card">
-            <h3>Xem thử từng biểu cảm</h3>
-            <div class="chips" id="previewChips"></div>
           </div>
         </div>
 
