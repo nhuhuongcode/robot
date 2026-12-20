@@ -7,7 +7,8 @@ import { PRESETS, normalizeFaces, sameFaces, toFile, fromFile, loadMine, saveMin
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const STYLE_KEYS = [["lid", "Mí mắt"], ["overlay", "Hình phụ"], ["gaze", "Cách nhìn"], ["blink", "Chớp mắt"]];
+const STYLE_KEYS = [["lid", "Mí mắt"], ["pupil", "Con ngươi"], ["mouth", "Miệng"], ["fx", "Hiệu ứng"],
+  ["overlay", "Hình phụ"], ["gaze", "Cách nhìn"], ["blink", "Chớp mắt"]];
 const SIDE_LABEL = { left: "Mắt trái", right: "Mắt phải", both: "Cả hai mắt" };
 
 // ctx: { robot, getSchema, getValues, noteDirty, toast, viError, reloadValues,
@@ -68,8 +69,9 @@ export function createDesigner(ctx) {
   }
   function renderStyle() {
     const f = cur();
-    $("#dzStyle").innerHTML = STYLE_KEYS.map(([k, label]) => {
-      const opts = schema().face?.[k] || [];
+    // Older firmware has no pupil/mouth/fx options: those selects are left out.
+    $("#dzStyle").innerHTML = STYLE_KEYS.filter(([k]) => schema().face?.[k]?.length).map(([k, label]) => {
+      const opts = schema().face[k];
       return `<label class="dz-field sel"><span>${label}</span><select data-style="${k}">${opts.map(o =>
         `<option value="${esc(o.value)}" ${o.value === f[k] ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></label>`;
     }).join("");
@@ -233,7 +235,10 @@ export function createDesigner(ctx) {
     render();
     lastPreview = 0;
     preview();
-    const warn = problems.length ? ` Đã sửa ${problems.length} giá trị ngoài giới hạn.` : "";
+    const unsupported = problems.filter(t => t.includes("chưa hỗ trợ")).length;
+    const fixed = problems.length - unsupported;
+    const warn = (fixed ? ` Đã sửa ${fixed} giá trị ngoài giới hạn.` : "") +
+      (unsupported ? " Robot chưa có con ngươi, miệng, hiệu ứng hay nháy một mắt: hãy cập nhật firmware." : "");
     ctx.toast(`Đã dùng bộ "${label}".${warn} Bấm Lưu vào robot để giữ.`, false);
     return problems;
   }

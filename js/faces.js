@@ -3,6 +3,10 @@
 // Every shape stays inside the firmware limits (schema.face.fields:
 // w 4-64, h 2-60, r 0-30, dy -20..20). Gap + eye width stays near 92 px,
 // like the default set, so a lively glance (up to 20 px) is not cut off.
+// Faces may also have a pupil, a mouth and an effect (fx); firmware older
+// than 0.10.0 has none of these, and normalizeFaces drops them for it.
+// A face with a mouth keeps its eyes' lower edge (32 + dy + h/2) at or
+// above y 46, so a glance down does not run the eyes into the mouth.
 
 import { DEFAULT_FACES } from "./oled.js";
 
@@ -12,7 +16,8 @@ const STORE = "robot.facesets";
 const e = (w, h, r, dy = 0) => ({ w, h, r, dy });
 // Same eye on both sides unless a right eye is given.
 function face(left, opts = {}, right = left) {
-  return { left, right, lid: "none", overlay: "none", gaze: "lively", blink: "normal", ...opts };
+  return { left, right, lid: "none", overlay: "none", gaze: "lively", blink: "normal",
+    pupil: "none", mouth: "none", fx: "none", ...opts };
 }
 
 export const PRESETS = [
@@ -64,22 +69,39 @@ export const PRESETS = [
       lost:    face(e(14, 14, 5, 6), { overlay: "question", gaze: "calm" }),
     },
   },
+  {
+    id: "kitten", name: "Mèo con", desc: "Mắt mèo con ngươi dọc, miệng ω, có tim, nước mắt và Zzz. Cần firmware 0.10.0.", gap: 54,
+    faces: {
+      sleepy:  face(e(36, 8, 4, 6), { gaze: "calm", blink: "slow", mouth: "cat", fx: "zzz" }),
+      normal:  face(e(26, 28, 12, -2), { pupil: "slit", mouth: "cat" }),
+      curious: face(e(24, 26, 11, -2), { pupil: "round", mouth: "o" }, e(30, 32, 14, -4)),
+      happy:   face(e(30, 24, 12, -2), { lid: "happy", blink: "wink", mouth: "smile", fx: "heart" }),
+      sad:     face(e(26, 24, 10, 0), { lid: "sad", pupil: "dot", mouth: "frown", fx: "tear" }),
+      lost:    face(e(18, 18, 8, 4), { overlay: "question", gaze: "calm", pupil: "dot", mouth: "wave" }),
+    },
+  },
 ];
 
 /* --------------------------------------------------------- validation ---- */
-// Limits and allowed values from the robot's schema, with built-in fallbacks.
+// Limits and allowed values from the robot's schema. Without a robot (no
+// schema yet) the values of the current firmware are used; with one, only
+// what it lists, so a face never carries a value an older robot rejects.
+const ALL_OPTIONS = {
+  lid: ["none", "happy", "sad"],
+  overlay: ["none", "question"],
+  gaze: ["lively", "calm"],
+  blink: ["normal", "slow", "wink"],
+  pupil: ["none", "round", "slit", "dot"],
+  mouth: ["none", "cat", "smile", "open", "frown", "o", "wave"],
+  fx: ["none", "zzz", "heart", "tear", "bang", "sparkle"],
+};
 function limits(schema) {
   const fields = schema?.face?.fields || [
     { key: "w", min: 4, max: 64 }, { key: "h", min: 2, max: 60 }, { key: "r", min: 0, max: 30 }, { key: "dy", min: -20, max: 20 }];
-  const opts = k => (schema?.face?.[k] || []).map(o => o.value);
+  const pick = k => schema?.face ? (schema.face[k] || []).map(o => o.value) : ALL_OPTIONS[k];
   return {
     fields,
-    options: {
-      lid: opts("lid").length ? opts("lid") : ["none", "happy", "sad"],
-      overlay: opts("overlay").length ? opts("overlay") : ["none", "question"],
-      gaze: opts("gaze").length ? opts("gaze") : ["lively", "calm"],
-      blink: opts("blink").length ? opts("blink") : ["normal", "slow"],
-    },
+    options: Object.fromEntries(Object.keys(ALL_OPTIONS).map(k => [k, pick(k)])),
     moods: (schema?.moods || []).map(m => m.id).concat(schema?.moods ? [] : Object.keys(DEFAULT_FACES)),
   };
 }
@@ -105,11 +127,17 @@ export function normalizeFaces(input, base, schema) {
         }
       }
       for (const [k, allowed] of Object.entries(L.options)) {
+        if (!allowed.length) {   // the robot does not know this part
+          if (src[k] !== undefined && src[k] !== "none") problems.push(`${mood}.${k}=${src[k]} (robot chưa hỗ trợ, cần firmware mới)`);
+          continue;
+        }
         if (src[k] === undefined) continue;
         if (allowed.includes(src[k])) out[k] = src[k];
+        else if (ALL_OPTIONS[k].includes(src[k])) problems.push(`${mood}.${k}=${src[k]} (robot chưa hỗ trợ, cần firmware mới)`);
         else problems.push(`${mood}.${k}=${src[k]}`);
       }
     }
+    for (const [k, allowed] of Object.entries(L.options)) if (!allowed.length) delete out[k];
     faces[mood] = out;
   }
   for (const k of Object.keys(input)) if (!L.moods.includes(k)) problems.push(`biểu cảm lạ "${k}"`);

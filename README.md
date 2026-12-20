@@ -70,10 +70,11 @@ Nút "Xuất file" trong thẻ Biểu cảm tạo một file JSON để mang b�
 ```json
 {"kind": "robot-ruview-faces", "version": 1, "name": "Robot-8899AA", "gap": 52,
  "faces": {"normal": {"left": {"w": 36, "h": 36, "r": 8, "dy": 0}, "right": {...},
-                      "lid": "none", "overlay": "none", "gaze": "lively", "blink": "normal"}, ...}}
+                      "lid": "none", "overlay": "none", "gaze": "lively", "blink": "normal",
+                      "pupil": "slit", "mouth": "cat", "fx": "none"}, ...}}
 ```
 
-Khi nhập, giá trị ngoài giới hạn được kẹp lại (rộng 4–64, cao 2–60, bo góc 0–30, lệch dọc −20…20) và trang báo số giá trị đã sửa.
+Khi nhập, giá trị ngoài giới hạn được kẹp lại (rộng 4–64, cao 2–60, bo góc 0–30, lệch dọc −20…20) và trang báo số giá trị đã sửa. Khoá lạ bị bỏ qua. `pupil`, `mouth`, `fx` và `blink: "wink"` cần firmware 0.10 trở lên; với robot cũ trang bỏ các phần đó và báo cần cập nhật firmware. Giá trị hợp lệ xem bảng `face` trong [CONFIG_PROTOCOL.md](../docs/CONFIG_PROTOCOL.md).
 
 ## Yêu cầu trình duyệt
 
