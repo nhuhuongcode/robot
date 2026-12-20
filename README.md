@@ -10,9 +10,12 @@ Repo này chỉ chứa phần công khai của dự án Robot RuView. Mã nguồ
 | `js/robot.js` | Kết nối Bluetooth, ghép nối bằng mã 6 số, gửi lệnh JSON |
 | `js/oled.js` | Mô phỏng màn OLED 128×64 của robot, vẽ cùng cách với `src/eyes.cpp` |
 | `js/designer.js`, `js/faces.js` | Thiết kế mắt, bộ biểu cảm có sẵn, xuất/nhập file bộ biểu cảm |
-| `js/app.js` | Giao diện: WiFi, thông số, biểu cảm, trạng thái, cập nhật firmware |
+| `js/app.js` | Giao diện: WiFi, thông số (cả node RuView), biểu cảm, trạng thái, cập nhật firmware, nạp qua USB |
+| `vendor/esp-web-tools/` | [ESP Web Tools](https://github.com/esphome/esp-web-tools) 10.5.2 (Apache-2.0), chép nguyên từ gói npm: nạp firmware qua Web Serial |
 | `firmware/manifest.json` | Danh sách bản firmware theo từng board: phiên bản, đường dẫn, SHA-256, kích thước |
-| `firmware/<board>/<version>/firmware.bin` | File firmware để robot tự cập nhật qua WiFi (OTA) |
+| `firmware/<board>/<version>/` | `firmware.bin` để cập nhật qua WiFi (OTA), cùng bootloader, bảng phân vùng... để nạp qua USB. Thư mục bản node dùng `-r` thay cho `+r` (`0.8.12-r5`) |
+| `firmware/web/<board>.json` | File cấu hình ESP Web Tools cho nút "Nạp qua USB" của từng board |
+| `firmware/node-esp32s3/LICENSE-RuView.txt` | Giấy phép MIT của RuView, áp dụng cho firmware node |
 
 Trang không có danh sách thông số riêng. Sau khi ghép nối, trang đọc `schema` từ robot rồi dựng giao diện theo đó, nên firmware thêm thông số mới thì trang tự hiện mà không phải sửa.
 
@@ -33,15 +36,32 @@ Trang không có danh sách thông số riêng. Sau khi ghép nối, trang đọ
           "sha256": "<64 ký tự hex>",
           "size": 1319061,
           "date": "2026-12-20",
-          "notes": "Cấu hình qua Bluetooth, cấp WiFi cho bộ não và node, OTA"
+          "notes": "Cấu hình qua Bluetooth, cấp WiFi cho bộ não và node, OTA",
+          "parts": [
+            {"file": "firmware/esp32/0.9.0/bootloader.bin", "offset": 4096, "sha256": "..."},
+            {"file": "firmware/esp32/0.9.0/partitions.bin", "offset": 32768, "sha256": "..."},
+            {"file": "firmware/esp32/0.9.0/boot_app0.bin", "offset": 57344, "sha256": "..."},
+            {"file": "firmware/esp32/0.9.0/firmware.bin", "offset": 65536, "sha256": "..."}
+          ]
         }
-      ]
+      ],
+      "webflash": "web/esp32.json",
+      "webflash_version": "0.9.0"
+    },
+    "node-esp32s3": {
+      "label": "Node RuView (ESP32-S3)",
+      "latest": "0.8.12+r5",
+      "versions": [{"version": "0.8.12+r5", "file": "firmware/node-esp32s3/0.8.12-r5/firmware.bin", "...": "..."}]
     }
   }
 }
 ```
 
 Robot báo board của mình qua lệnh `hello` (`"board": "esp32"`). Trang chọn đúng mục trong `boards`, gửi `ota.start` với URL đầy đủ của `file` và `sha256`. Robot chỉ chạy bản mới khi SHA-256 khớp.
+
+Firmware node nằm ở board `node-esp32s3`. Trang so phiên bản node đang chạy (bộ não đọc qua dây) với `latest`, rồi gửi `node.ota`; node tự tải `file` qua WiFi của nó và kiểm tra `sha256` trước khi chạy.
+
+`parts` là mọi phần cần ghi khi nạp qua USB (bản cũ chỉ có `file` thì không có). `webflash` trỏ tới file ESP Web Tools của bản mới nhất có đủ `parts`.
 
 ## File bộ biểu cảm
 
@@ -58,6 +78,13 @@ Khi nhập, giá trị ngoài giới hạn được kẹp lại (rộng 4–64, 
 ## Yêu cầu trình duyệt
 
 Kết nối robot dùng Web Bluetooth: Chrome hoặc Edge trên máy tính (Windows, macOS) và Chrome trên Android. Safari trên iPhone/iPad chưa hỗ trợ.
+
+Nạp qua cáp USB dùng Web Serial: chỉ Chrome hoặc Edge trên máy tính.
+
+## Giấy phép
+
+- Firmware node (`firmware/node-esp32s3/`) là [RuView](https://github.com/ruvnet/RuView) kèm các bản vá cho robot, phát hành theo giấy phép MIT của RuView (`LICENSE-RuView.txt`).
+- `vendor/esp-web-tools/` là ESP Web Tools của ESPHome, giấy phép Apache-2.0 (`vendor/esp-web-tools/LICENSE`).
 
 ## Bảo mật
 

@@ -243,3 +243,17 @@ footer a { color: var(--muted) }
   .dz-field { grid-template-columns: 64px minmax(0, 1fr) 58px }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important } }
+
+/* node card, USB flashing */
+.node-card { margin-top: 18px }
+.node-card h3 + p { margin-bottom: 6px }
+.node-meta { color: var(--dim); font-size: .85rem; margin: 10px 0 0 }
+.node-busy { display: flex; gap: 10px; align-items: center; margin: 14px 0 4px; color: var(--muted) }
+.spin-s { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--a2); animation: spin .9s linear infinite; flex: none }
+.param.edited { background: linear-gradient(90deg, rgba(124,92,255,.08), transparent 70%) }
+.node-actions { margin-top: 16px }
+.card.usb { display: flex; flex-direction: column }
+.card.usb p { flex: 1; margin-bottom: 14px }
+.usb-act { min-height: 38px; display: flex; align-items: center }
+#usbList { margin-top: 14px }
+

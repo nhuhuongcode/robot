@@ -139,6 +139,7 @@
           <p class="muted panel-intro">Thay đổi có tác dụng ngay trên robot. Bấm <b>Lưu vào robot</b> để giữ lại sau khi tắt nguồn.</p>
           <div id="paramGroups"></div>
           <div class="row adv-only"><button class="btn ghost small" type="button" id="btnDefaults">Đưa mọi thứ về mặc định</button></div>
+          <div class="card adv-only node-card" id="nodeCard" hidden></div>
         </div>
 
         <div class="panel" role="tabpanel" data-panel="moods" hidden>
@@ -193,6 +194,7 @@
 
         <div class="panel" role="tabpanel" data-panel="update" hidden>
           <div class="card" id="otaCard"></div>
+          <div class="card" id="nodeOtaCard" hidden></div>
         </div>
       </div>
     </section>
@@ -201,6 +203,14 @@
       <h2>Firmware phát hành</h2>
       <p class="sub">Robot tự tải bản mới qua WiFi và kiểm tra SHA-256 trước khi chạy. Bản không khớp sẽ bị bỏ, robot vẫn chạy bản cũ.</p>
       <div id="fw"><p class="empty">Đang tải danh sách…</p></div>
+    </section>
+
+    <section id="usb">
+      <h2>Nạp firmware qua cáp USB</h2>
+      <p class="sub">Dùng khi nạp mạch lần đầu, hoặc khi robot không cập nhật qua WiFi được. Cắm cáp USB vào đúng mạch, bấm nút rồi chọn cổng trong danh sách. Không cần cài công cụ nào.</p>
+      <div class="check" id="usbCheck"></div>
+      <div class="grid" id="usbList"></div>
+      <p class="hint">Không thấy cổng: cài driver CP210x hoặc CH34x tuỳ mạch. Mạch không vào chế độ nạp: giữ nút BOOT, nhấn EN/RST rồi thả BOOT. Nạp mới hoàn toàn sẽ xoá WiFi và thông số đã lưu trên mạch đó.</p>
     </section>
 
     <section>

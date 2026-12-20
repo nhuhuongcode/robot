@@ -47,6 +47,25 @@ const ERRORS = [
   [/^no room for image/, "Firmware lớn hơn phân vùng OTA của robot."],
   [/^flash write failed/, "Ghi flash lỗi khi cập nhật."],
   [/^not paired/, "Chưa ghép nối với robot."],
+  [/^node does not answer settings|^node ignored the update|^node does not know this command/,
+    "Node không trả lời lệnh này. Node cần firmware có bản vá 0005: nạp node qua cáp USB (mục Nạp firmware qua cáp USB bên dưới)."],
+  [/^node not back after the change/, "Node không quay lại sau khi đổi thông số. Kiểm tra nguồn của node rồi bấm Đọc lại."],
+  [/^node not back after the update/, "Node chưa quay lại sau khi cập nhật. Đợi một phút rồi bấm Đọc lại; nếu vẫn không được, nạp node qua cáp USB."],
+  [/^node update stalled/, "Node tải firmware bị đứng. Kiểm tra WiFi của node rồi thử lại."],
+  [/^node update failed: no_wifi/, "Node chưa có WiFi. Cấp WiFi cho node ở thẻ WiFi trước."],
+  [/^node update failed: sha256_mismatch/, "File node tải về không khớp SHA-256 nên đã bị bỏ. Node vẫn chạy bản cũ."],
+  [/^node update failed: http_\d+/, "Máy chủ trả lỗi khi node tải firmware (không tìm thấy file?)."],
+  [/^node update failed: (connect|read|incomplete)/, "Node không tải được firmware: mạng bị gián đoạn hoặc không tới được máy chủ."],
+  [/^node update failed: too_big/, "Firmware lớn hơn phân vùng OTA của node."],
+  [/^node update failed: (busy|ota_running)/, "Node đang cập nhật rồi."],
+  [/^node update failed: (no_ota_partition|set_boot|image_invalid)/, "Node không ghi được bản mới. Nạp node qua cáp USB."],
+  [/^node rejected/, "Node không nhận thông số này."],
+  [/^node WiFi setup in progress/, "Node đang nhận WiFi, đợi xong rồi thử lại."],
+  [/^node busy/, "Node đang đổi thông số hoặc cập nhật, đợi xong rồi thử lại."],
+  [/^node has no OTA slot/, "Node chưa có phân vùng OTA: nạp node qua cáp USB một lần."],
+  [/^no answer to the settings change/, "Node không xác nhận thay đổi."],
+  [/^url must be https/, "Bản phát hành của node phải tải qua https."],
+  [/^busy$/, "Robot đang bận việc khác, thử lại sau giây lát."],
   [/^scan failed/, "Robot quét WiFi không được. Thử lại."],
 ];
 function viError(e) {
@@ -248,7 +267,10 @@ async function afterPaired() {
   applyFacesToHero();
   renderParams();
   renderMoods();
+  nodeCfg = null; nodeEdit = {}; nodeErr = "";
   renderOta();
+  renderNode();
+  renderNodeOta();
   show("ready");
   designer.render();
   updateSaveBar();
@@ -268,7 +290,8 @@ function selectTab(id) {
   $$(".tabs [data-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === id)));
   $$("[data-panel]").forEach(p => (p.hidden = p.dataset.panel !== id));
   if (id === "status") pollStatus();
-  if (id === "update") renderOta();
+  if (id === "update") { renderOta(); renderNodeOta(); }
+  if ((id === "params" && advBox.checked) || id === "update") maybeReadNode();
 }
 $(".tabs").addEventListener("click", e => {
   const b = e.target.closest("[data-tab]");
@@ -282,6 +305,7 @@ advBox.addEventListener("change", () => {
   document.body.classList.toggle("advanced", advBox.checked);
   localStorage.setItem("robot.advanced", advBox.checked ? "1" : "0");
   if (schema) renderOta();
+  if (schema && activeTab === "params" && advBox.checked) maybeReadNode();
 });
 
 /* ------------------------------------------------------- save / revert ---- */
@@ -351,8 +375,8 @@ function fmt(p, v) {
   return Number(v).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }) + (p.unit ? " " + p.unit : "");
 }
 
-function paramControl(p, v) {
-  const id = "p_" + p.key;
+function paramControl(p, v, prefix = "p_") {
+  const id = prefix + p.key;
   if (p.type === "bool")
     return `<label class="switch"><input type="checkbox" id="${id}" data-key="${p.key}" ${v ? "checked" : ""}><span class="track"></span><span>${v ? "Bật" : "Tắt"}</span></label>`;
   if (p.type === "enum")
@@ -806,6 +830,283 @@ $("#otaCard").addEventListener("click", e => {
 });
 robot.addEventListener("disconnected", () => { otaRunning = false; });
 
+/* -------------------------------------------------------------- node ---- */
+// RuView node settings and firmware, through the brain (node.* commands).
+const NODE_BOARD = "node-esp32s3";
+let nodeCfg = null;          // last values: fw, patch, ip, ota, params
+let nodeEdit = {};           // local changes not sent yet
+let nodeLoading = false, nodeErr = "", nodeBusy = "", nodeOtaRunning = false;
+const nodeDefs = () => schema?.node_params || [];
+const nodeDef = key => nodeDefs().find(p => p.key === key);
+const nodeVersion = c => (c?.fw ? `${c.fw}+r${c.patch || 0}` : "");
+function nodeNewer(a, b) {
+  const [av, ar] = String(a || "").split("+r"), [bv, br] = String(b || "").split("+r");
+  if (newer(av, bv)) return true;
+  if (newer(bv, av)) return false;
+  return (parseInt(ar, 10) || 0) > (parseInt(br, 10) || 0);
+}
+
+function maybeReadNode() {
+  if (!nodeCfg && !nodeLoading && !nodeErr && nodeDefs().length) readNode();
+}
+async function readNode() {
+  if (nodeLoading || !nodeDefs().length) return;
+  nodeLoading = true;
+  nodeErr = "";
+  renderNode(); renderNodeOta();
+  try {
+    const r = await robot.call("node.get", {}, 8000);
+    nodeCfg = r.node?.node || null;
+    nodeEdit = {};
+  } catch (e) {
+    nodeErr = viError(e);
+  }
+  nodeLoading = false;
+  renderNode(); renderNodeOta();
+}
+
+// Polls node.status until the node is done (or failed). onTick sees each reply.
+async function waitNode(onTick, limitMs) {
+  const end = Date.now() + limitMs;
+  while (Date.now() < end && robot.connected) {
+    await sleep(1000);
+    let st;
+    try { st = (await robot.call("node.status")).node; } catch { continue; }
+    onTick?.(st);
+    if (st.state === "done" || st.state === "failed" || st.state === "idle") return st;
+  }
+  return { state: "failed", error: "node not back after the change" };
+}
+
+function nodeValue(key) {
+  return key in nodeEdit ? nodeEdit[key] : nodeCfg?.params?.[key];
+}
+function nodeChanged() {
+  return Object.keys(nodeEdit).filter(k => nodeEdit[k] !== nodeCfg?.params?.[k]);
+}
+
+function renderNode() {
+  const card = $("#nodeCard");
+  if (!card || !schema) return;
+  card.hidden = !nodeDefs().length;   // brain firmware older than 0.9
+  if (card.hidden) return;
+  let html = `<h3>Node RuView <span class="badge-adv">Nâng cao</span></h3>
+    <p class="muted">Thông số xử lý sóng WiFi trên node. Bấm <b>Áp dụng cho node</b>: node tự lưu rồi khởi động lại (khoảng 5 giây, robot tạm mất dữ liệu cảm biến). Không cần bấm Lưu vào robot.</p>`;
+  if (nodeBusy) {
+    html += `<p class="node-busy"><span class="spin-s" aria-hidden="true"></span>${esc(nodeBusy)}</p>`;
+  } else if (!nodeCfg) {
+    html += nodeLoading
+      ? `<p class="node-busy"><span class="spin-s" aria-hidden="true"></span>Đang đọc thông số từ node…</p>`
+      : `<p class="err">${esc(nodeErr || "Chưa đọc thông số node.")}</p>
+         <div class="row"><button class="btn ghost small" type="button" data-node-read>Đọc lại</button></div>`;
+  } else {
+    const c = nodeCfg;
+    html += `<p class="node-meta">Firmware ${esc(nodeVersion(c))}${c.ip ? " · IP " + esc(c.ip) : " · chưa có WiFi"}</p>`;
+    for (const p of nodeDefs()) {
+      const v = nodeValue(p.key) ?? p.default;
+      const changed = v !== p.default;
+      html += `<div class="param${changed ? " changed" : ""}${p.key in nodeEdit && nodeEdit[p.key] !== c.params?.[p.key] ? " edited" : ""}" data-nparam="${p.key}">
+        <div><label class="name" for="n_${p.key}">${esc(p.label)}</label>
+          ${p.help ? `<div class="help">${esc(p.help)}</div>` : ""}
+          <div class="def">Mặc định: ${esc(fmt(p, p.default))}${changed ? ` · <button type="button" data-nreset="${p.key}">Đặt lại</button>` : ""}</div></div>
+        <div class="ctl">${paramControl(p, v, "n_")}</div></div>`;
+    }
+    const n = nodeChanged().length;
+    html += `<div class="row node-actions">
+      <button class="btn primary small" type="button" id="btnNodeApply" ${n ? "" : "disabled"}>Áp dụng cho node${n ? ` (${n})` : ""}</button>
+      <button class="btn ghost small" type="button" id="btnNodeDiscard" ${n ? "" : "disabled"}>Bỏ thay đổi</button>
+      <button class="btn ghost small" type="button" data-node-read>Đọc lại</button>
+      <button class="btn ghost small" type="button" id="btnNodeDefaults">Đưa node về mặc định</button></div>`;
+  }
+  card.innerHTML = html;
+}
+
+function setNodeLocal(key, v, { fromRange = false } = {}) {
+  const p = nodeDef(key);
+  if (p.type === "number") v = clampParam(p, v);
+  nodeEdit[key] = v;
+  const row = $(`[data-nparam="${key}"]`);
+  if (row && p.type === "number")
+    row.querySelectorAll("input").forEach(i => { if (!(fromRange && i.type === "range")) i.value = v; });
+  if (row) {
+    const changed = v !== p.default;
+    row.classList.toggle("changed", changed);
+    row.classList.toggle("edited", v !== nodeCfg?.params?.[key]);
+    row.querySelector(".def").innerHTML = `Mặc định: ${esc(fmt(p, p.default))}${changed ? ` · <button type="button" data-nreset="${key}">Đặt lại</button>` : ""}`;
+  }
+  const n = nodeChanged().length;
+  const a = $("#btnNodeApply");
+  if (a) { a.disabled = !n; a.textContent = "Áp dụng cho node" + (n ? ` (${n})` : ""); }
+  const d = $("#btnNodeDiscard");
+  if (d) d.disabled = !n;
+}
+
+async function applyNode(params, doneMsg) {
+  try {
+    await robot.call("node.set", { params }, 6000);
+  } catch (e) {
+    const errs = e.reply?.errors;
+    toast(errs && Object.keys(errs).length
+      ? "Node không nhận: " + Object.keys(errs).map(k => nodeDef(k)?.label || k).join(", ")
+      : viError(e), true);
+    return;
+  }
+  nodeBusy = "Node đang lưu và khởi động lại…";
+  renderNode();
+  const st = await waitNode(null, 40000);
+  nodeBusy = "";
+  if (st.state === "done") {
+    if (st.node) nodeCfg = st.node;
+    nodeEdit = {};
+    toast(doneMsg);
+    renderNode(); renderNodeOta();
+  } else {
+    toast(viError(st.error || "node not back after the change"), true);
+    nodeCfg = null;
+    readNode();
+  }
+}
+
+$("#nodeCard").addEventListener("input", e => {
+  const key = e.target.dataset.key;
+  if (key && e.target.type === "range") setNodeLocal(key, e.target.value, { fromRange: true });
+});
+$("#nodeCard").addEventListener("change", e => {
+  const key = e.target.dataset.key;
+  if (!key) return;
+  const p = nodeDef(key);
+  if (p.type === "enum") return setNodeLocal(key, e.target.value);
+  if (e.target.value === "") { e.target.value = nodeValue(key); return; }
+  setNodeLocal(key, e.target.value);
+});
+$("#nodeCard").addEventListener("click", e => {
+  const t = e.target;
+  if (t.closest("[data-node-read]")) { nodeCfg = null; readNode(); return; }
+  if (t.dataset?.nreset) {
+    const p = nodeDef(t.dataset.nreset);
+    setNodeLocal(p.key, p.default);
+    if (p.type === "enum") $(`#n_${p.key}`).value = p.default;
+    return;
+  }
+  if (t.id === "btnNodeDiscard") { nodeEdit = {}; renderNode(); return; }
+  if (t.id === "btnNodeApply") {
+    const params = Object.fromEntries(nodeChanged().map(k => [k, nodeEdit[k]]));
+    if (Object.keys(params).length) applyNode(params, "Node đã nhận thông số mới.");
+    return;
+  }
+  if (t.id === "btnNodeDefaults") {
+    if (!confirm("Đưa mọi thông số của node về mặc định? Node sẽ khởi động lại.")) return;
+    applyNode(Object.fromEntries(nodeDefs().map(p => [p.key, null])), "Node đã về thông số mặc định.");
+  }
+});
+
+function renderNodeOta() {
+  const card = $("#nodeOtaCard");
+  if (!card || !robot.info || nodeOtaRunning) return;
+  card.hidden = !nodeDefs().length;
+  if (card.hidden) return;
+  const b = manifest?.boards?.[NODE_BOARD];
+  const versions = b?.versions || [];
+  const latest = versions.find(v => v.version === b?.latest) || versions[0];
+  const cur = nodeVersion(nodeCfg);
+  let html = `<h3>Firmware node RuView</h3><dl class="ota-rows">
+    <dt>Đang chạy</dt><dd>${cur ? esc(cur) : nodeLoading ? "Đang đọc…" : "Chưa biết"}</dd>
+    <dt>Bản mới nhất</dt><dd>${latest ? esc(latest.version) + (latest.notes ? " · " + esc(latest.notes) : "") : "Chưa có bản phát hành cho node"}</dd></dl>`;
+  if (!cur) {
+    if (nodeErr) html += `<p class="err">${esc(nodeErr)}</p>`;
+    if (!nodeLoading) html += `<button class="btn ghost small" type="button" data-node-read>Đọc phiên bản node</button>`;
+  } else if (latest) {
+    html += nodeNewer(latest.version, cur)
+      ? `<button class="btn primary" type="button" data-node-ota="${esc(latest.version)}">Cập nhật node lên ${esc(latest.version)}</button>`
+      : `<p class="muted">Node đang chạy bản mới nhất.</p>`;
+    if (advBox.checked && versions.length) {
+      html += `<div class="field adv-only" style="margin-top:16px"><span class="lbl">Cài một bản bất kỳ cho node</span>
+        <div class="row"><select id="nodeOtaPick" style="max-width:260px">${versions.map(v => `<option value="${esc(v.version)}">${esc(v.version)}${v.date ? " · " + esc(v.date) : ""}</option>`).join("")}</select>
+        <button class="btn ghost small" type="button" id="btnNodeOtaPick">Cài bản này</button></div></div>`;
+    }
+  }
+  let hint = "Node tự tải firmware qua WiFi của nó, kiểm tra SHA-256 rồi khởi động lại. Trong lúc đó robot tạm không nhận dữ liệu cảm biến; mắt vẫn chạy.";
+  let can = true;
+  if (cur && !nodeCfg.ip) { hint = "Node chưa có WiFi: cấp WiFi cho node ở thẻ WiFi trước."; can = false; }
+  else if (cur && nodeCfg.ota === false) { hint = "Node chưa có phân vùng OTA: nạp node qua cáp USB một lần."; can = false; }
+  html += `<p class="muted" style="margin-top:14px">${esc(hint)}</p><p class="err" id="nodeOtaErr" hidden></p>`;
+  card.innerHTML = html;
+  $$("#nodeOtaCard [data-node-ota], #btnNodeOtaPick").forEach(x => (x.disabled = !can));
+}
+
+async function startNodeOta(version) {
+  const v = manifest?.boards?.[NODE_BOARD]?.versions?.find(x => x.version === version);
+  if (!v) return;
+  if (!confirm(`Cập nhật node RuView lên ${version}? Node tự tải qua WiFi rồi khởi động lại; bộ não vẫn giữ kết nối với trang.`)) return;
+  const err = $("#nodeOtaErr");
+  try {
+    await robot.call("node.ota", { url: new URL(v.file, location.href).href, sha256: v.sha256 }, 6000);
+  } catch (e) {
+    err.textContent = viError(e);
+    err.hidden = false;
+    return;
+  }
+  nodeOtaRunning = true;
+  const card = $("#nodeOtaCard");
+  card.innerHTML = `<h3>Đang cập nhật node lên ${esc(version)}</h3>
+    <div class="progress"><i id="nodeOtaBar"></i></div><p class="muted" id="nodeOtaText">Node đang tải…</p>`;
+  const st = await waitNode(s => {
+    const p = Math.max(0, s.progress ?? 0);
+    $("#nodeOtaBar").style.width = (s.state === "rebooting" ? 100 : p) + "%";
+    $("#nodeOtaText").textContent = s.state === "updating" ? `Node đang tải… ${s.progress >= 0 ? p + "%" : ""}`
+      : s.state === "rebooting" ? "Đã kiểm tra SHA-256. Node đang khởi động bản mới…" : s.state;
+  }, 6 * 60000);
+  nodeOtaRunning = false;
+  if (st.state === "done") {
+    if (st.node) nodeCfg = st.node;
+    toast(`Node đã chạy firmware ${nodeVersion(nodeCfg)}.`);
+  } else {
+    toast("Cập nhật node lỗi: " + viError(st.error || "") , true);
+  }
+  renderNodeOta(); renderNode();
+}
+$("#nodeOtaCard").addEventListener("click", e => {
+  if (e.target.closest("[data-node-read]")) { nodeErr = ""; readNode(); return; }
+  const b = e.target.closest("[data-node-ota]");
+  if (b) startNodeOta(b.dataset.nodeOta);
+  if (e.target.id === "btnNodeOtaPick") startNodeOta($("#nodeOtaPick").value);
+});
+robot.addEventListener("disconnected", () => { nodeOtaRunning = false; nodeLoading = false; nodeBusy = ""; });
+
+/* --------------------------------------------------------- USB flash ---- */
+// ESP Web Tools (vendored, Apache-2.0) flashes over Web Serial. The publish
+// script writes one ESP Web Tools manifest per board (boards[x].webflash).
+const USB_TARGETS = [
+  ["esp32", "Bộ não ESP32 (WROOM DevKit)", "Nạp lần đầu, hoặc khi cập nhật qua WiFi không được."],
+  ["esp32s3", "Bộ não ESP32-S3 Super Mini", "Nạp lần đầu, hoặc khi cập nhật qua WiFi không được."],
+  [NODE_BOARD, "Node RuView (ESP32-S3)", "RuView kèm các bản vá cho robot. Cần nạp một lần để trang chỉnh được node."],
+];
+let ewtLoaded = false;
+function renderUsb() {
+  const host = $("#usbList");
+  if (!host) return;
+  const serial = "serial" in navigator;
+  const chk = $("#usbCheck");
+  chk.className = "check " + (serial ? "ok" : "no");
+  chk.innerHTML = `<span class="dot"></span><span>${serial ? "Trình duyệt này nạp được qua USB."
+    : "Trình duyệt này không có Web Serial. Dùng Chrome hoặc Edge trên máy tính (Android chưa nạp được)."}</span>`;
+  const cards = USB_TARGETS.map(([board, label, note]) => {
+    const b = manifest?.boards?.[board];
+    const ver = b?.webflash_version || b?.latest;
+    const ok = b?.webflash && ver;
+    const btn = ok && serial
+      ? `<esp-web-install-button manifest="firmware/${esc(b.webflash)}"><button slot="activate" class="btn primary small" type="button">Nạp ${esc(ver)} qua USB</button>
+           <span slot="unsupported" class="muted">Trình duyệt không hỗ trợ.</span><span slot="not-allowed" class="muted">Trang cần chạy qua https.</span></esp-web-install-button>`
+      : `<span class="muted">${ok ? "Cần Chrome/Edge trên máy tính." : "Chưa có bản phát hành."}</span>`;
+    return `<div class="card usb"><h3>${esc(label)}</h3><p>${esc(note)}</p><div class="usb-act">${btn}</div></div>`;
+  });
+  host.innerHTML = cards.join("");
+  if (serial && !ewtLoaded && USB_TARGETS.some(([b]) => manifest?.boards?.[b]?.webflash)) {
+    ewtLoaded = true;
+    import("../vendor/esp-web-tools/install-button.js").catch(() => { ewtLoaded = false; });
+  }
+}
+
 /* ---------------------------------------------------------- releases ---- */
 async function loadManifest() {
   const el = $("#fw");
@@ -824,7 +1125,8 @@ async function loadManifest() {
   } catch {
     el.innerHTML = `<p class="empty">Không đọc được danh sách firmware.</p>`;
   }
-  if (robot.info) renderOta();
+  renderUsb();
+  if (robot.info) { renderOta(); renderNodeOta(); }
 }
 
 /* -------------------------------------------------------------- start ---- */
