@@ -41,6 +41,11 @@ const ERRORS = [
   [/^bad url|^bad sha256/, "Thông tin bản phát hành không hợp lệ."],
   [/^no OTA partition/, "Robot chưa có phân vùng OTA: cần nạp firmware 0.6 trở lên qua USB một lần."],
   [/^no memory/, "Robot thiếu bộ nhớ để cập nhật. Khởi động lại robot rồi thử lại."],
+  [/^sha256 mismatch/, "File tải về không khớp SHA-256 nên đã bị bỏ."],
+  [/^download stalled|^download incomplete/, "Tải firmware bị gián đoạn. Kiểm tra WiFi của robot rồi thử lại."],
+  [/^http \d+/, "Máy chủ trả lỗi khi tải firmware (không tìm thấy file?)."],
+  [/^no room for image/, "Firmware lớn hơn phân vùng OTA của robot."],
+  [/^flash write failed/, "Ghi flash lỗi khi cập nhật."],
   [/^not paired/, "Chưa ghép nối với robot."],
   [/^scan failed/, "Robot quét WiFi không được. Thử lại."],
 ];
