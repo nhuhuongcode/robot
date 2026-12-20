@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "updated": null,
+  "boards": {
+    "esp32": { "label": "ESP32-WROOM-32 DevKit", "latest": null, "versions": [] },
+    "esp32s3": { "label": "ESP32-S3 Super Mini", "latest": null, "versions": [] }
+  }
+}
